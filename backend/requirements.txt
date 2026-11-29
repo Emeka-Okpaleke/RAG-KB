@@ -26,10 +26,13 @@ httpx==0.28.1
 fastembed==0.4.1
 
 # Data validation & settings
-pydantic[email]==2.10.4
+pydantic[email]==2.11.10
 pydantic-settings==2.7.1
 email-validator==2.1.0
 
 # Utilities
 python-dotenv==1.0.1
 uuid6==2024.7.10
+
+# MCP server (Claude / ChatGPT connectors)
+mcp==1.30.0

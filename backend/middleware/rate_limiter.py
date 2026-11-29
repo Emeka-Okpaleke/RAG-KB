@@ -1,9 +1,12 @@
 import time
 from collections import defaultdict
 from typing import Dict, Tuple
-from fastapi import Request, HTTPException
+from fastapi import Request
+from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from config import settings
+
+MCP_PATH_PREFIXES = ("/mcp", "/.well-known/", "/register", "/authorize", "/token", "/revoke")
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
@@ -78,6 +81,13 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if request.method == "OPTIONS" or request.url.path in ("/", "/health", "/health/ready"):
             return await call_next(request)
 
+        # MCP traffic comes from Claude's / ChatGPT's servers, so many users share a few IPs.
+        # Per-IP limits would throttle everyone at once; these endpoints need a valid OAuth
+        # token instead, and the expensive `ask` tool has its own per-user limit.
+        # (/oauth/login is still limited per IP: it's the user's own browser.)
+        if request.url.path.startswith(MCP_PATH_PREFIXES):
+            return await call_next(request)
+
         ip = self._get_client_ip(request)
         now = time.time()
         path = request.url.path
@@ -87,9 +97,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         general_count = self._count_recent(self.general_requests[ip], 60)
 
         if general_count >= general_limit:
-            raise HTTPException(
+            return JSONResponse(
                 status_code=429,
-                detail=f"Rate limit exceeded. Maximum {general_limit} requests per minute. Please slow down.",
+                content={"detail": f"Rate limit exceeded. Maximum {general_limit} requests per minute. Please slow down."},
             )
 
         self.general_requests[ip].append(now)
@@ -106,15 +116,15 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             day_count = self._count_recent(self.daily_query_requests[ip], 86400)
 
             if min_count >= query_per_min:
-                raise HTTPException(
+                return JSONResponse(
                     status_code=429,
-                    detail=f"AI query rate limit: max {query_per_min} queries per minute. Please wait before trying again.",
+                    content={"detail": f"AI query rate limit: max {query_per_min} queries per minute. Please wait before trying again."},
                 )
 
             if day_count >= query_per_day:
-                raise HTTPException(
+                return JSONResponse(
                     status_code=429,
-                    detail=f"Daily query limit reached ({query_per_day} queries/day). This is a portfolio demo — thanks for exploring!",
+                    content={"detail": f"Daily query limit reached ({query_per_day} queries/day). This is a portfolio demo — thanks for exploring!"},
                 )
 
             self.query_requests[ip].append(now)
