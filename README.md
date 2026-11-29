@@ -221,6 +221,36 @@ Frontend available at: **http://localhost:3000**
 
 ---
 
+## Use it from Claude & ChatGPT (MCP server)
+
+The backend is also a remote [MCP](https://modelcontextprotocol.io) server at **`<backend URL>/mcp`**. Once it's connected, Claude or ChatGPT can search your documents and answer with citations. Connecting opens a RAG-KB sign-in page: you sign in with your normal account, and the AI client then gets **read-only** access to *your* collections only (OAuth 2.1 with PKCE and dynamic client registration).
+
+| Tool | What it does |
+|------|--------------|
+| `search(query)` | Semantic search across your collections. Returns ranked passages with an `id`, document title, url and snippet |
+| `fetch(id)` | Full text of a search result: the passage plus the ones around it (or a whole document, given just its id) |
+| `list_collections()` | Your collections, with ids and document counts |
+| `ask(question, collection_ids?, top_k?)` | The full RAG pipeline: the knowledge base's own answer with numbered citations (rate-limited per user) |
+
+`search` and `fetch` follow the shape ChatGPT expects for connectors and deep research.
+
+**Claude (claude.ai / Desktop):** Settings → Connectors → *Add custom connector* → URL `https://<your-backend>/mcp` → Connect, then sign in.
+
+**ChatGPT:** Settings → Connectors (turn on developer mode under *Advanced* if your plan requires it) → *Create* → URL `https://<your-backend>/mcp`, authentication **OAuth** → sign in.
+
+**Claude Code:**
+
+```bash
+claude mcp add --transport http rag-kb https://<your-backend>/mcp
+# then run /mcp inside Claude Code to sign in
+```
+
+**Local testing:** with the backend running, open the MCP Inspector (`npx @modelcontextprotocol/inspector`), connect to `http://localhost:8000/mcp` with transport *Streamable HTTP*, and complete the sign-in.
+
+> Claude and ChatGPT connect from their own servers, so in production the backend must be reachable over **https**, and `PUBLIC_BASE_URL` must be set to that address.
+
+---
+
 ## Project Structure
 
 ```
@@ -246,6 +276,12 @@ rag-knowledge-base/
 │   │   ├── llm_service.py              # LLM answer generation
 │   │   ├── ingestion_service.py         # Full ingestion pipeline
 │   │   └── rag_engine.py               # Full RAG query pipeline
+│   ├── mcp_server/
+│   │   ├── server.py                    # MCP tools (search, fetch, list_collections, ask)
+│   │   ├── oauth_provider.py            # OAuth 2.1 storage in MongoDB
+│   │   └── login_routes.py              # Sign-in / consent page for MCP clients
+│   ├── tests/
+│   │   └── test_mcp.py                  # End-to-end OAuth + MCP tools test
 │   └── api/routes/
 │       ├── auth_routes.py
 │       ├── collection_routes.py
@@ -287,6 +323,7 @@ rag-knowledge-base/
 - **Real-time status** — Document processing status with polling
 - **System health dashboard** — MongoDB, Ollama, ChromaDB status at a glance
 - **Multi-tenant auth** — JWT-based, users only see their own data
+- **MCP server** — Search your knowledge base from Claude or ChatGPT, with OAuth sign-in and cited results
 - **Background processing** — Documents processed asynchronously via FastAPI BackgroundTasks
 
 ---
@@ -301,6 +338,11 @@ rag-knowledge-base/
 | `CHUNK_SIZE` | `500` | Target chunk size in characters |
 | `CHUNK_OVERLAP` | `50` | Overlap between consecutive chunks (words) |
 | `MAX_UPLOAD_SIZE_MB` | `50` | Maximum file upload size |
+| `MCP_ENABLED` | `true` | Serve the MCP server and its OAuth endpoints |
+| `PUBLIC_BASE_URL` | `http://localhost:8000` | Public URL of the backend (OAuth issuer; must be https in production) |
+| `OAUTH_ACCESS_TOKEN_MINUTES` | `60` | Lifetime of MCP access tokens |
+| `OAUTH_REFRESH_TOKEN_DAYS` | `30` | Lifetime of MCP refresh tokens (rotated on use) |
+| `RATE_LIMIT_MCP_ASK_PER_MINUTE` | `3` | Per-user limit for the `ask` tool (calls the LLM) |
 
 ---
 

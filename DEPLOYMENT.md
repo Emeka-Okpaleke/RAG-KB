@@ -139,7 +139,10 @@ RATE_LIMIT_PER_MINUTE=30
 RATE_LIMIT_QUERY_PER_MINUTE=3
 RATE_LIMIT_QUERY_PER_DAY=50
 DEBUG=false
+PUBLIC_BASE_URL=https://rag-knowledge-base-api.onrender.com
 ```
+
+> **`PUBLIC_BASE_URL`** must be the backend's real public https URL (no trailing slash). It's the OAuth issuer for the MCP server, so Claude and ChatGPT can't connect if it's wrong. See [Connect Claude & ChatGPT](#5-post-deployment-configuration).
 
 > **Important:** Generate a real JWT secret. Run this in Python:
 > ```python
@@ -255,6 +258,19 @@ allow_origins=[
 4. Upload a small test document
 5. Ask a question about the document
 6. Try a casual greeting — "Hello!" should get a friendly response
+
+### Connect Claude & ChatGPT (MCP server)
+
+The backend serves an MCP server at `https://<your-backend>/mcp`. It needs no extra Render service, only `PUBLIC_BASE_URL` (step 3.4).
+
+1. Check discovery works: `https://<your-backend>/.well-known/oauth-authorization-server` should return JSON, with `issuer` equal to your `PUBLIC_BASE_URL`.
+2. **Claude:** Settings → Connectors → *Add custom connector* → paste the `/mcp` URL → Connect → sign in on the RAG-KB page.
+3. **ChatGPT:** Settings → Connectors (enable developer mode under *Advanced* if needed) → *Create* → paste the `/mcp` URL, authentication **OAuth** → sign in.
+4. Ask something like *"Search my knowledge base for our refund policy"*. The answer should cite your document names.
+
+> **Free-tier cold starts:** if the service is asleep, the first connect can time out. Open `/health` first to wake it, then click Connect again.
+>
+> **Persistence:** OAuth clients and tokens are stored in MongoDB, so connections survive redeploys. Users can disconnect from the Claude / ChatGPT side at any time. Access tokens expire after `OAUTH_ACCESS_TOKEN_MINUTES`, and refresh tokens are rotated on every use.
 
 ### 5.2 Custom Domain (Optional)
 
